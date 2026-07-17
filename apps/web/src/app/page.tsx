@@ -15,10 +15,10 @@ type App = {
 };
 
 const navItems = [
-  ["Dashboard", "grid"],
-  ["Deploy project", "upload"],
-  ["Applications", "box"],
-  ["Server", "pulse"],
+  ["Overview", "grid"],
+  ["Launchpad", "upload"],
+  ["Fleet", "box"],
+  ["Pulse", "pulse"],
 ] as const;
 
 function Icon({ name }: { name: string }) {
@@ -53,6 +53,13 @@ function pillClass(status: string) {
   if (status === "queued" || status === "building") return "pill busy";
   if (status === "failed") return "pill bad";
   return "pill idle";
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning, commander.";
+  if (hour < 18) return "Good afternoon, commander.";
+  return "Good evening, commander.";
 }
 
 export default function Home() {
@@ -90,7 +97,7 @@ export default function Home() {
   }, [load]);
 
   const action = async (app: App, verb: "restart" | "stop" | "start" | "delete") => {
-    if (verb === "delete" && !window.confirm(`Delete "${app.name}"? This removes its container, image, and files.`)) {
+    if (verb === "delete" && !window.confirm(`Scrub "${app.name}" from Dockyard? This removes its container, image, and files.`)) {
       return;
     }
     setBusyId(app.id);
@@ -111,13 +118,13 @@ export default function Home() {
 
   const openLogs = async (app: App) => {
     setLogsApp(app);
-    setLogs("Loading logs…");
+    setLogs("Opening Black Box…");
     try {
       const response = await fetch(`/api/apps/${app.id}/logs`, { cache: "no-store" });
       const body = (await response.json()) as { logs?: string; error?: string };
-      setLogs(body.logs || body.error || "No log output yet.");
+      setLogs(body.logs || body.error || "No telemetry in the Black Box yet.");
     } catch {
-      setLogs("Failed to fetch logs.");
+      setLogs("Black Box unreachable.");
     }
   };
 
@@ -127,8 +134,14 @@ export default function Home() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><span>orbit</span><i /></div>
-        <nav aria-label="Main navigation">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <div>
+            <strong>Orbit Now</strong>
+            <small>Mission Control</small>
+          </div>
+        </div>
+        <nav aria-label="Mission Control navigation">
           {navItems.map(([label, icon], index) => (
             <button
               className={index === 0 ? "nav-item active" : "nav-item"}
@@ -139,46 +152,84 @@ export default function Home() {
             </button>
           ))}
         </nav>
+        <div className="systems-panel">
+          <p>Systems</p>
+          <ul>
+            <li><span className="sys-dot live" />Mission Core</li>
+            <li><span className="sys-dot live" />Launchpad</li>
+            <li><span className="sys-dot live" />Dockyard</li>
+            <li><span className="sys-dot live" />Black Box</li>
+            <li><span className="sys-dot pending" />Gateway</li>
+            <li><span className="sys-dot pending" />Pulse</li>
+            <li><span className="sys-dot pending" />Telemetry</li>
+          </ul>
+        </div>
         <div className="sidebar-status">
           <span className={apiError ? "status-dot error" : "status-dot"} />
-          <div><strong>{apiError ? "Server offline" : "Server online"}</strong><small>Windows host</small></div>
+          <div>
+            <strong>{apiError ? "Core offline" : "Core online"}</strong>
+            <small>Windows host</small>
+          </div>
         </div>
       </aside>
 
       <main className="main">
         <header>
           <div>
-            <p className="eyebrow">OVERVIEW</p>
-            <h1>Good evening.</h1>
-            <p className="subtitle">Here&apos;s what&apos;s happening on your server.</p>
+            <p className="eyebrow">MISSION CONTROL</p>
+            <h1>{greeting()}</h1>
+            <p className="subtitle">Fleet status across Launchpad, Dockyard, and Mission Core.</p>
           </div>
-          <button className="deploy-button" onClick={() => setDeployOpen(true)}><Icon name="plus" />Deploy project</button>
+          <button className="deploy-button" onClick={() => setDeployOpen(true)}>
+            <Icon name="plus" />Open Launchpad
+          </button>
         </header>
 
         {apiError && (
           <div className="notice">
-            The API is offline. Start it with <code>go run ./cmd/server</code> from <code>apps/api</code>.
+            Mission Core is offline. Start it with <code>go run ./cmd/server</code> from <code>apps/api</code>.
           </div>
         )}
 
-        <section className="stats" aria-label="Server statistics">
-          <article><span>Running apps</span><strong>{running}</strong><small>{apps.length} total deployed</small></article>
-          <article><span>Server status</span><strong className="healthy"><i />{health?.status ?? (apiError ? "offline" : "checking")}</strong><small>Uptime {formatUptime(health?.uptimeSec)}</small></article>
-          <article><span>Containers</span><strong>{apps.filter((app) => app.status !== "failed").length}</strong><small>Docker engine ready</small></article>
-          <article><span>Building</span><strong>{building}</strong><small>{building > 0 ? "Deployment in progress" : "No active builds"}</small></article>
+        <section className="stats" aria-label="Mission statistics">
+          <article>
+            <span>Fleet online</span>
+            <strong>{running}</strong>
+            <small>{apps.length} total in Dockyard</small>
+          </article>
+          <article>
+            <span>Pulse</span>
+            <strong className="healthy"><i />{health?.status ?? (apiError ? "offline" : "checking")}</strong>
+            <small>Core uptime {formatUptime(health?.uptimeSec)}</small>
+          </article>
+          <article>
+            <span>Dockyard</span>
+            <strong>{apps.filter((app) => app.status !== "failed").length}</strong>
+            <small>Containers under management</small>
+          </article>
+          <article>
+            <span>Launchpad</span>
+            <strong>{building}</strong>
+            <small>{building > 0 ? "Launch in progress" : "Pad is clear"}</small>
+          </article>
         </section>
 
         <section className="applications">
           <div className="section-heading">
-            <div><h2>Applications</h2><p>Your deployed projects appear here.</p></div>
+            <div>
+              <h2>Fleet</h2>
+              <p>Deployed applications managed by Orbit Now.</p>
+            </div>
           </div>
 
           {apps.length === 0 ? (
             <div className="empty-state">
               <div className="empty-icon"><Icon name="box" /></div>
-              <h3>No applications yet</h3>
-              <p>Upload a project ZIP and Orbit will build, run, and publish it.</p>
-              <button className="secondary-button" onClick={() => setDeployOpen(true)}><Icon name="upload" />Deploy your first project</button>
+              <h3>No craft in Dockyard</h3>
+              <p>Open Launchpad, upload a project ZIP, and Orbit Now will build and run it.</p>
+              <button className="secondary-button" onClick={() => setDeployOpen(true)}>
+                <Icon name="upload" />Open Launchpad
+              </button>
             </div>
           ) : (
             <div className="app-grid">
@@ -217,7 +268,7 @@ export default function Home() {
                         <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "stop")}>Stop</button>
                       </>
                     )}
-                    <button className="card-button" onClick={() => openLogs(app)}>Logs</button>
+                    <button className="card-button" onClick={() => openLogs(app)}>Black Box</button>
                     <button className="card-button danger" disabled={busyId === app.id} onClick={() => action(app, "delete")}>Delete</button>
                   </div>
                 </article>
@@ -238,7 +289,10 @@ export default function Home() {
         <div className="modal-overlay" onClick={() => setLogsApp(null)}>
           <div className="modal wide" onClick={(event) => event.stopPropagation()}>
             <div className="modal-head">
-              <h3>Logs — {logsApp.name}</h3>
+              <div>
+                <p className="modal-kicker">BLACK BOX</p>
+                <h3>{logsApp.name}</h3>
+              </div>
               <button className="icon-button" onClick={() => setLogsApp(null)} aria-label="Close"><Icon name="close" /></button>
             </div>
             <pre className="logs-pre">{logs}</pre>
@@ -264,7 +318,7 @@ function DeployModal({ onClose, onDeployed }: { onClose: () => void; onDeployed:
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!file) {
-      setError("Choose a ZIP file to deploy.");
+      setError("Choose a ZIP file to launch.");
       return;
     }
     setSubmitting(true);
@@ -279,12 +333,12 @@ function DeployModal({ onClose, onDeployed }: { onClose: () => void; onDeployed:
       const response = await fetch("/api/apps", { method: "POST", body: form });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        setError(body?.error ?? "Deployment request failed.");
+        setError(body?.error ?? "Launch request failed.");
         return;
       }
       onDeployed();
     } catch {
-      setError("Could not reach the API.");
+      setError("Could not reach Mission Core.");
     } finally {
       setSubmitting(false);
     }
@@ -294,13 +348,16 @@ function DeployModal({ onClose, onDeployed }: { onClose: () => void; onDeployed:
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
-          <h3>Deploy a project</h3>
+          <div>
+            <p className="modal-kicker">LAUNCHPAD</p>
+            <h3>Launch a project</h3>
+          </div>
           <button className="icon-button" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
 
         <form onSubmit={submit} className="deploy-form">
           <label>
-            Project name
+            Mission name
             <input
               value={name}
               onChange={(event) => {
@@ -322,11 +379,11 @@ function DeployModal({ onClose, onDeployed }: { onClose: () => void; onDeployed:
               title="3-32 characters: lowercase letters, digits, hyphens"
               required
             />
-            <small>Permanent identifier. The public URL can change; the alias never does.</small>
+            <small>Permanent callsign. Gateway URLs can change; the alias never does.</small>
           </label>
 
           <label>
-            Project ZIP
+            Payload ZIP
             <input
               ref={fileInput}
               type="file"
@@ -334,15 +391,15 @@ function DeployModal({ onClose, onDeployed }: { onClose: () => void; onDeployed:
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               required
             />
-            <small>Supported: static sites, Vite, Next.js, Express, Node, Go, Python, or your own Dockerfile.</small>
+            <small>Launchpad supports static, Vite, Next.js, Express, Node, Go, Python, or your own Dockerfile.</small>
           </label>
 
           {error && <p className="form-error">{error}</p>}
 
           <div className="modal-foot">
-            <button type="button" className="ghost-button" onClick={onClose}>Cancel</button>
+            <button type="button" className="ghost-button" onClick={onClose}>Abort</button>
             <button type="submit" className="deploy-button" disabled={submitting}>
-              {submitting ? "Uploading…" : "Deploy"}
+              {submitting ? "Uploading…" : "Launch"}
             </button>
           </div>
         </form>

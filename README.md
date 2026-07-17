@@ -1,39 +1,62 @@
-# Orbit
+# Orbit Now
 
-> **Currently in progress** — local deploy on Windows works. Public Cloudflare tunnels, Mac remote management, health monitoring, and boot autostart are still being built.
+> **Currently in progress** — Launchpad (local ZIP deploys) and Dockyard work on Windows. Gateway, Pulse, Telemetry, and full Mac remote control are still being built.
 
-Self-hosted deployment platform. It turns a dedicated Windows laptop into your own mini Railway / Render / Coolify — zero cloud hosting cost beyond electricity and home internet.
+Self-hosted deployment platform. A dedicated Windows laptop becomes your own mini Railway / Render / Coolify — zero cloud hosting cost beyond electricity and home internet.
 
-You manage everything from a browser (including from a Mac). After setup, you should not need to RDP or SSH into the Windows machine for day-to-day deploys.
+You fly everything from **Mission Control** in the browser (including from a Mac). After setup, you should not need to RDP or SSH into the Windows machine for day-to-day launches.
 
 ---
 
-## How it works
+## System map
 
 ```text
-You (browser on Mac or Windows)
-        │
-        ▼
-  Orbit Admin Panel  (Next.js)
-        │
-        ▼
-  Orbit API  (Go)
-        │
-        ├── SQLite  (app metadata, aliases, status)
-        ├── Docker  (build + run each app in its own container)
-        └── cloudflared  (planned: public URL per app)
+Orbit Now
+│
+├── Mission Control (UI)         → Next.js admin panel
+├── Mission Core (Go API)        → orchestrates everything
+├── Launchpad (Deployment Engine)→ ZIP → detect → build → run
+├── Dockyard (Docker)            → isolated containers per app
+├── Gateway (Tunnel Manager)     → public URLs (in progress)
+├── Pulse (Health Monitoring)    → health checks (planned)
+├── Telemetry (Metrics)          → CPU / memory / uptime (planned)
+└── Black Box (Logs)             → container log viewer
+```
+
+---
+
+## How a launch works
+
+```text
+You (browser)
+    │
+    ▼
+Mission Control
+    │
+    ▼
+Mission Core
+    │
+    ├── Launchpad  → extract ZIP, detect stack, build image
+    ├── Dockyard   → run container, allocate port
+    ├── Gateway    → public tunnel URL (coming next)
+    ├── Pulse      → health checks (planned)
+    ├── Telemetry  → resource metrics (planned)
+    └── Black Box  → stream logs
+         │
+         ▼
+      SQLite metadata (alias, status, port, tunnel URL)
 ```
 
 **Flow today:**
 
-1. Open the admin dashboard in your browser.
-2. Click **Deploy project** and upload a project ZIP.
-3. The Go API extracts the ZIP, detects the project type, generates a Dockerfile if needed, builds a Docker image, and starts a container.
-4. The app gets a stable **alias** (e.g. `portfolio`) and a local port (e.g. `10000`).
-5. Status updates live on the dashboard (`queued` → `building` → `running`).
-6. You can **Open**, **Restart**, **Stop**, **Start**, view **Logs**, or **Delete** the app.
+1. Open **Mission Control** in your browser.
+2. Open **Launchpad**, upload a project ZIP, set name + alias.
+3. **Launchpad** + **Dockyard** build and start the container.
+4. The app gets a stable **alias** (e.g. `portfolio`) and a local port.
+5. Status updates live (`queued` → `building` → `running`).
+6. Use **Open**, **Restart**, **Stop**, **Start**, **Black Box** (logs), or **Delete**.
 
-**Planned next:** each running app gets a Cloudflare Quick Tunnel (`*.trycloudflare.com`). The API stores that URL against the alias so the public link can change while the alias stays the same — and you can manage the whole server from your Mac over the internet.
+**Coming next:** **Gateway** attaches a Cloudflare Quick Tunnel (`*.trycloudflare.com`) per app. The alias stays permanent while the public URL can change.
 
 ---
 
@@ -41,37 +64,34 @@ You (browser on Mac or Windows)
 
 ### Working now
 
-- Next.js admin dashboard (server health, app list, deploy UI)
-- Go API with SQLite metadata storage
-- Deploy from ZIP upload
-- Automatic project detection:
-  - Static HTML
-  - Vite
-  - Next.js
-  - Express / Node
-  - Go
-  - Python
-  - Custom `Dockerfile`
-- Automatic Docker image build and container startup
-- Alias system for permanent app names
-- View logs, restart, stop, start, delete
-- Sample test site included (`samples/test-site.zip`)
+| System | Capability |
+| --- | --- |
+| Mission Control | Dashboard, deploy UI, app cards, server status |
+| Mission Core | Go API + SQLite metadata |
+| Launchpad | ZIP upload, framework detection, Dockerfile generation |
+| Dockyard | Docker build/run, restart/stop/start/delete |
+| Black Box | View container logs |
+
+Supported stacks: static HTML, Vite, Next.js, Express/Node, Go, Python, or a custom `Dockerfile`.
+
+Sample payload: `samples/test-site.zip`
 
 ### Coming next
 
-- Cloudflare Quick Tunnel per app (public URLs)
-- Automatic tunnel URL sync when tunnels restart
-- Health checks and auto-restart
-- Windows boot autostart (Docker + API + admin panel)
-- Manage fully from Mac without touching the Windows laptop
+| System | Capability |
+| --- | --- |
+| Gateway | Cloudflare Quick Tunnel per app + URL sync |
+| Pulse | Health checks + auto-restart |
+| Telemetry | CPU / memory / uptime on cards |
+| Ops | Windows boot autostart, Mac-only day-to-day management |
 
 ---
 
 ## Project layout
 
 ```text
-apps/api/     Go API (Gin + SQLite + Docker CLI)
-apps/web/     Next.js admin panel
+apps/web/     Mission Control (Next.js)
+apps/api/     Mission Core + Launchpad + Dockyard + Black Box (Go)
 samples/      Example projects to upload
 data/         Runtime DB / uploads (not committed)
 ```
@@ -82,14 +102,14 @@ data/         Runtime DB / uploads (not committed)
 
 **Prerequisites:** Docker Desktop (running), Go, Node.js.
 
-Terminal 1 — API:
+Terminal 1 — Mission Core:
 
 ```powershell
 cd apps\api
 go run ./cmd/server
 ```
 
-Terminal 2 — Admin UI:
+Terminal 2 — Mission Control:
 
 ```powershell
 cd apps\web
@@ -101,13 +121,13 @@ Open **http://localhost:3000**
 
 ---
 
-## Deploy a project
+## Launch a project
 
 1. Zip your project folder (or use `samples/test-site.zip`).
-2. In the dashboard, click **Deploy project**.
+2. In Mission Control, open **Launchpad**.
 3. Enter a name and alias (alias: lowercase letters, numbers, hyphens).
 4. Upload the ZIP and wait for status **running**.
-5. Click **Open** to view the app (currently on `http://localhost:<port>`).
+5. Click **Open** (currently `http://localhost:<port>` until Gateway ships).
 
 ### What should be in the ZIP?
 
@@ -125,10 +145,10 @@ Your normal project root — for example:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `API_HOST` | `127.0.0.1` | API bind host |
-| `API_PORT` | `8080` | API port |
+| `API_HOST` | `127.0.0.1` | Mission Core bind host |
+| `API_PORT` | `8080` | Mission Core port |
 | `DATABASE_PATH` | `../../data/platform.db` | SQLite path |
-| `API_ORIGIN` | `http://127.0.0.1:8080` | Web → API proxy target |
+| `API_ORIGIN` | `http://127.0.0.1:8080` | Mission Control → Core proxy |
 
 ---
 
@@ -136,7 +156,7 @@ Your normal project root — for example:
 
 - Zero recurring cloud cost
 - Windows laptop as the only server
-- Browser-based management
-- Docker-first isolation for every app
-- Stable aliases independent of public URLs
-- Fully automated builds and deploys
+- Browser-based Mission Control
+- Docker-first isolation via Dockyard
+- Stable aliases independent of Gateway URLs
+- Fully automated launches

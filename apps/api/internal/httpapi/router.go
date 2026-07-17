@@ -48,7 +48,7 @@ func (h *handler) health(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"status":    "healthy",
-		"service":   "deploy-platform-api",
+		"service":   "mission-core",
 		"uptimeSec": int(time.Since(h.startedAt).Seconds()),
 		"time":      time.Now().UTC(),
 	})
