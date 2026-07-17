@@ -1,0 +1,31 @@
+# Environment and secrets
+.env
+.env.local
+!.env.example
+
+# Platform runtime data
+data/*
+!data/.gitkeep
+uploads/
+*.db
+*.db-shm
+*.db-wal
+
+# Go
+apps/api/server.exe
+apps/api/*.db
+apps/api/*.db-shm
+apps/api/*.db-wal
+
+# Next.js / Node
+apps/web/node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/.env*.local
+npm-debug.log*
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

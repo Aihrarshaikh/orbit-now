@@ -1,0 +1,352 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+type Health = { status: "healthy" | "unhealthy"; uptimeSec: number };
+type App = {
+  id: string;
+  name: string;
+  alias: string;
+  status: string;
+  framework: string;
+  internalPort: number;
+  tunnelUrl: string;
+  lastError: string;
+};
+
+const navItems = [
+  ["Dashboard", "grid"],
+  ["Deploy project", "upload"],
+  ["Applications", "box"],
+  ["Server", "pulse"],
+] as const;
+
+function Icon({ name }: { name: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
+    upload: <><path d="M12 16V4m0 0L7 9m5-5 5 5" /><path d="M4 15v5h16v-5" /></>,
+    box: <><path d="m4 7 8-4 8 4-8 4-8-4Z" /><path d="m4 7 8 4 8-4v10l-8 4-8-4V7Z" /><path d="M12 11v10" /></>,
+    pulse: <path d="M3 12h4l2.2-6 4.2 12 2.1-6H21" />,
+    plus: <path d="M12 5v14M5 12h14" />,
+    close: <path d="M6 6l12 12M18 6 6 18" />,
+  };
+
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {paths[name]}
+    </svg>
+  );
+}
+
+function formatUptime(seconds = 0) {
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+}
+
+function toAlias(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+}
+
+function pillClass(status: string) {
+  if (status === "running" || status === "healthy") return "pill";
+  if (status === "queued" || status === "building") return "pill busy";
+  if (status === "failed") return "pill bad";
+  return "pill idle";
+}
+
+export default function Home() {
+  const [health, setHealth] = useState<Health | null>(null);
+  const [apps, setApps] = useState<App[]>([]);
+  const [apiError, setApiError] = useState(false);
+  const [deployOpen, setDeployOpen] = useState(false);
+  const [logsApp, setLogsApp] = useState<App | null>(null);
+  const [logs, setLogs] = useState("");
+  const [busyId, setBusyId] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [healthResponse, appsResponse] = await Promise.all([
+        fetch("/api/health", { cache: "no-store" }),
+        fetch("/api/apps", { cache: "no-store" }),
+      ]);
+      if (!healthResponse.ok || !appsResponse.ok) throw new Error("API unavailable");
+      setHealth((await healthResponse.json()) as Health);
+      const appsData = (await appsResponse.json()) as { apps: App[] };
+      setApps(appsData.apps);
+      setApiError(false);
+    } catch {
+      setApiError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const immediate = window.setTimeout(load, 0);
+    const timer = window.setInterval(load, 5_000);
+    return () => {
+      window.clearTimeout(immediate);
+      window.clearInterval(timer);
+    };
+  }, [load]);
+
+  const action = async (app: App, verb: "restart" | "stop" | "start" | "delete") => {
+    if (verb === "delete" && !window.confirm(`Delete "${app.name}"? This removes its container, image, and files.`)) {
+      return;
+    }
+    setBusyId(app.id);
+    try {
+      const response = await fetch(
+        verb === "delete" ? `/api/apps/${app.id}` : `/api/apps/${app.id}/${verb}`,
+        { method: verb === "delete" ? "DELETE" : "POST" },
+      );
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        window.alert(body?.error ?? `Failed to ${verb} ${app.name}`);
+      }
+    } finally {
+      setBusyId("");
+      void load();
+    }
+  };
+
+  const openLogs = async (app: App) => {
+    setLogsApp(app);
+    setLogs("Loading logs…");
+    try {
+      const response = await fetch(`/api/apps/${app.id}/logs`, { cache: "no-store" });
+      const body = (await response.json()) as { logs?: string; error?: string };
+      setLogs(body.logs || body.error || "No log output yet.");
+    } catch {
+      setLogs("Failed to fetch logs.");
+    }
+  };
+
+  const running = apps.filter((app) => app.status === "running" || app.status === "healthy").length;
+  const building = apps.filter((app) => app.status === "queued" || app.status === "building").length;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><span>orbit</span><i /></div>
+        <nav aria-label="Main navigation">
+          {navItems.map(([label, icon], index) => (
+            <button
+              className={index === 0 ? "nav-item active" : "nav-item"}
+              key={label}
+              onClick={() => { if (icon === "upload") setDeployOpen(true); }}
+            >
+              <Icon name={icon} /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-status">
+          <span className={apiError ? "status-dot error" : "status-dot"} />
+          <div><strong>{apiError ? "Server offline" : "Server online"}</strong><small>Windows host</small></div>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header>
+          <div>
+            <p className="eyebrow">OVERVIEW</p>
+            <h1>Good evening.</h1>
+            <p className="subtitle">Here&apos;s what&apos;s happening on your server.</p>
+          </div>
+          <button className="deploy-button" onClick={() => setDeployOpen(true)}><Icon name="plus" />Deploy project</button>
+        </header>
+
+        {apiError && (
+          <div className="notice">
+            The API is offline. Start it with <code>go run ./cmd/server</code> from <code>apps/api</code>.
+          </div>
+        )}
+
+        <section className="stats" aria-label="Server statistics">
+          <article><span>Running apps</span><strong>{running}</strong><small>{apps.length} total deployed</small></article>
+          <article><span>Server status</span><strong className="healthy"><i />{health?.status ?? (apiError ? "offline" : "checking")}</strong><small>Uptime {formatUptime(health?.uptimeSec)}</small></article>
+          <article><span>Containers</span><strong>{apps.filter((app) => app.status !== "failed").length}</strong><small>Docker engine ready</small></article>
+          <article><span>Building</span><strong>{building}</strong><small>{building > 0 ? "Deployment in progress" : "No active builds"}</small></article>
+        </section>
+
+        <section className="applications">
+          <div className="section-heading">
+            <div><h2>Applications</h2><p>Your deployed projects appear here.</p></div>
+          </div>
+
+          {apps.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon"><Icon name="box" /></div>
+              <h3>No applications yet</h3>
+              <p>Upload a project ZIP and Orbit will build, run, and publish it.</p>
+              <button className="secondary-button" onClick={() => setDeployOpen(true)}><Icon name="upload" />Deploy your first project</button>
+            </div>
+          ) : (
+            <div className="app-grid">
+              {apps.map((app) => (
+                <article className="app-card" key={app.id}>
+                  <div className="app-card-top">
+                    <span className="app-mark">{app.name.slice(0, 1).toUpperCase()}</span>
+                    <span className={pillClass(app.status)}>{app.status}</span>
+                  </div>
+                  <h3>{app.name}</h3>
+                  <p>
+                    {app.alias}
+                    {app.framework && ` · ${app.framework}`}
+                    {app.internalPort > 0 && ` · port ${app.internalPort}`}
+                  </p>
+                  {app.status === "failed" && app.lastError && (
+                    <p className="card-error" title={app.lastError}>{app.lastError}</p>
+                  )}
+                  <div className="card-actions">
+                    {app.status === "running" && app.internalPort > 0 && (
+                      <a
+                        className="card-button"
+                        href={app.tunnelUrl || `http://localhost:${app.internalPort}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open
+                      </a>
+                    )}
+                    {app.status === "stopped" && (
+                      <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "start")}>Start</button>
+                    )}
+                    {app.status === "running" && (
+                      <>
+                        <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "restart")}>Restart</button>
+                        <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "stop")}>Stop</button>
+                      </>
+                    )}
+                    <button className="card-button" onClick={() => openLogs(app)}>Logs</button>
+                    <button className="card-button danger" disabled={busyId === app.id} onClick={() => action(app, "delete")}>Delete</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {deployOpen && (
+        <DeployModal
+          onClose={() => setDeployOpen(false)}
+          onDeployed={() => { setDeployOpen(false); void load(); }}
+        />
+      )}
+
+      {logsApp && (
+        <div className="modal-overlay" onClick={() => setLogsApp(null)}>
+          <div className="modal wide" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
+              <h3>Logs — {logsApp.name}</h3>
+              <button className="icon-button" onClick={() => setLogsApp(null)} aria-label="Close"><Icon name="close" /></button>
+            </div>
+            <pre className="logs-pre">{logs}</pre>
+            <div className="modal-foot">
+              <button className="secondary-button" onClick={() => void openLogs(logsApp)}>Refresh</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DeployModal({ onClose, onDeployed }: { onClose: () => void; onDeployed: () => void }) {
+  const [name, setName] = useState("");
+  const [alias, setAlias] = useState("");
+  const [aliasTouched, setAliasTouched] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!file) {
+      setError("Choose a ZIP file to deploy.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+
+    const form = new FormData();
+    form.set("name", name);
+    form.set("alias", alias);
+    form.set("file", file);
+
+    try {
+      const response = await fetch("/api/apps", { method: "POST", body: form });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        setError(body?.error ?? "Deployment request failed.");
+        return;
+      }
+      onDeployed();
+    } catch {
+      setError("Could not reach the API.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Deploy a project</h3>
+          <button className="icon-button" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+        </div>
+
+        <form onSubmit={submit} className="deploy-form">
+          <label>
+            Project name
+            <input
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (!aliasTouched) setAlias(toAlias(event.target.value));
+              }}
+              placeholder="My Portfolio"
+              required
+            />
+          </label>
+
+          <label>
+            Alias
+            <input
+              value={alias}
+              onChange={(event) => { setAliasTouched(true); setAlias(toAlias(event.target.value)); }}
+              placeholder="my-portfolio"
+              pattern="[a-z0-9][a-z0-9-]{1,30}[a-z0-9]"
+              title="3-32 characters: lowercase letters, digits, hyphens"
+              required
+            />
+            <small>Permanent identifier. The public URL can change; the alias never does.</small>
+          </label>
+
+          <label>
+            Project ZIP
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".zip"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              required
+            />
+            <small>Supported: static sites, Vite, Next.js, Express, Node, Go, Python, or your own Dockerfile.</small>
+          </label>
+
+          {error && <p className="form-error">{error}</p>}
+
+          <div className="modal-foot">
+            <button type="button" className="ghost-button" onClick={onClose}>Cancel</button>
+            <button type="submit" className="deploy-button" disabled={submitting}>
+              {submitting ? "Uploading…" : "Deploy"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
