@@ -1,10 +1,19 @@
 # Orbit Now
 
-> **Currently in progress** — Launchpad (local ZIP deploys) and Dockyard work on Windows. Gateway, Pulse, Telemetry, and full Mac remote control are still being built.
+> **Currently in progress** — Launchpad, Dockyard, and app Gateway work. Pulse next. Mission Control will use a **custom domain** on this Windows PC; launched apps stay on Cloudflare Quick Tunnels. See [ROADMAP.md](./ROADMAP.md).
 
 Self-hosted deployment platform. A dedicated Windows laptop becomes your own mini Railway / Render / Coolify — zero cloud hosting cost beyond electricity and home internet.
 
 You fly everything from **Mission Control** in the browser (including from a Mac). After setup, you should not need to RDP or SSH into the Windows machine for day-to-day launches.
+
+---
+
+## Hosting plan
+
+| | Mission Control | Launched apps |
+| --- | --- | --- |
+| **Public access** | Your domain → this Windows PC | Cloudflare Quick Tunnel per app |
+| **Stable name** | Domain hostname | App **alias** (URL may change) |
 
 ---
 
@@ -13,12 +22,12 @@ You fly everything from **Mission Control** in the browser (including from a Mac
 ```text
 Orbit Now
 │
-├── Mission Control (UI)         → Next.js admin panel
+├── Mission Control (UI)         → Next.js admin panel (custom domain planned)
 ├── Mission Core (Go API)        → orchestrates everything
 ├── Launchpad (Deployment Engine)→ ZIP → detect → build → run
 ├── Dockyard (Docker)            → isolated containers per app
-├── Gateway (Tunnel Manager)     → public URLs (in progress)
-├── Pulse (Health Monitoring)    → health checks (planned)
+├── Gateway (Tunnel Manager)     → Cloudflare Quick Tunnel for launched apps
+├── Pulse (Health Monitoring)    → health checks
 ├── Telemetry (Metrics)          → CPU / memory / uptime (planned)
 └── Black Box (Logs)             → container log viewer
 ```
@@ -38,8 +47,8 @@ Mission Core
     │
     ├── Launchpad  → extract ZIP, detect stack, build image
     ├── Dockyard   → run container, allocate port
-    ├── Gateway    → public tunnel URL (coming next)
-    ├── Pulse      → health checks (planned)
+    ├── Gateway    → Cloudflare Quick Tunnel → public URL
+    ├── Pulse      → health checks
     ├── Telemetry  → resource metrics (planned)
     └── Black Box  → stream logs
          │
@@ -49,14 +58,14 @@ Mission Core
 
 **Flow today:**
 
-1. Open **Mission Control** in your browser.
+1. Open **Mission Control** in your browser (`http://localhost:3000` or LAN).
 2. Open **Launchpad**, upload a project ZIP, set name + alias.
 3. **Launchpad** + **Dockyard** build and start the container.
-4. The app gets a stable **alias** (e.g. `portfolio`) and a local port.
-5. Status updates live (`queued` → `building` → `running`).
-6. Use **Open**, **Restart**, **Stop**, **Start**, **Black Box** (logs), or **Delete**.
+4. **Gateway** opens a Cloudflare Quick Tunnel and stores the public URL against the alias.
+5. Status updates live (`queued` → `building` → `running` / `healthy`).
+6. Use **Open public**, **Restart**, **Stop**, **Start**, **Black Box** (logs), or **Delete**.
 
-**Coming next:** **Gateway** attaches a Cloudflare Quick Tunnel (`*.trycloudflare.com`) per app. The alias stays permanent while the public URL can change.
+**Note:** Quick Tunnel URLs change when a tunnel restarts. The **alias** stays permanent; Mission Control updates the mapped URL automatically.
 
 ---
 
@@ -70,6 +79,8 @@ Mission Core
 | Mission Core | Go API + SQLite metadata |
 | Launchpad | ZIP upload, framework detection, Dockerfile generation |
 | Dockyard | Docker build/run, restart/stop/start/delete |
+| Gateway | Cloudflare Quick Tunnel **per launched app** |
+| Pulse | Health checks + auto-restart |
 | Black Box | View container logs |
 
 Supported stacks: static HTML, Vite, Next.js, Express/Node, Go, Python, or a custom `Dockerfile`.
@@ -80,10 +91,9 @@ Sample payload: `samples/test-site.zip`
 
 | System | Capability |
 | --- | --- |
-| Gateway | Cloudflare Quick Tunnel per app + URL sync |
-| Pulse | Health checks + auto-restart |
+| Ops | Windows boot autostart |
+| Mission Control domain | Custom domain → this PC (no Quick Tunnel dependency) |
 | Telemetry | CPU / memory / uptime on cards |
-| Ops | Windows boot autostart, Mac-only day-to-day management |
 
 ---
 
@@ -91,9 +101,10 @@ Sample payload: `samples/test-site.zip`
 
 ```text
 apps/web/     Mission Control (Next.js)
-apps/api/     Mission Core + Launchpad + Dockyard + Black Box (Go)
+apps/api/     Mission Core + Launchpad + Dockyard + Gateway + Pulse (Go)
 samples/      Example projects to upload
 data/         Runtime DB / uploads (not committed)
+ROADMAP.md    Plan and build order
 ```
 
 ---
@@ -127,7 +138,7 @@ Open **http://localhost:3000**
 2. In Mission Control, open **Launchpad**.
 3. Enter a name and alias (alias: lowercase letters, numbers, hyphens).
 4. Upload the ZIP and wait for status **running**.
-5. Click **Open** (currently `http://localhost:<port>` until Gateway ships).
+5. Click **Open public** to visit the Cloudflare URL (or **Open local** while Gateway is still connecting).
 
 ### What should be in the ZIP?
 
@@ -149,6 +160,9 @@ Your normal project root — for example:
 | `API_PORT` | `8080` | Mission Core port |
 | `DATABASE_PATH` | `../../data/platform.db` | SQLite path |
 | `API_ORIGIN` | `http://127.0.0.1:8080` | Mission Control → Core proxy |
+| `CONTROL_PORT` | `3000` | Mission Control port (for optional Admin Gateway) |
+| `ADMIN_GATEWAY` | `0` | Set `1` to expose Mission Control via Quick Tunnel (temporary) |
+| `PULSE_INTERVAL_SEC` | `45` | Seconds between health checks |
 
 ---
 
@@ -156,7 +170,7 @@ Your normal project root — for example:
 
 - Zero recurring cloud cost
 - Windows laptop as the only server
-- Browser-based Mission Control
+- Browser-based Mission Control (stable domain planned)
 - Docker-first isolation via Dockyard
-- Stable aliases independent of Gateway URLs
+- Stable aliases independent of app Gateway URLs
 - Fully automated launches
