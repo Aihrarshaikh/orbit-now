@@ -9,6 +9,7 @@ import (
 
 	"deploy-platform/api/internal/database"
 	"deploy-platform/api/internal/deploy"
+	"deploy-platform/api/internal/gateway"
 )
 
 func TestHealthAndEmptyApps(t *testing.T) {
@@ -22,7 +23,7 @@ func TestHealthAndEmptyApps(t *testing.T) {
 	if err := database.Migrate(db); err != nil {
 		t.Fatal(err)
 	}
-	router := NewRouter(db, deploy.NewService(db, tempDir))
+	router := NewRouter(db, deploy.NewService(db, tempDir, gateway.NewManager()), gateway.NewManager(), tempDir, 3000)
 
 	healthRequest := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	healthResponse := httptest.NewRecorder()
@@ -73,7 +74,7 @@ func TestListAppsWithRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	router := NewRouter(db, deploy.NewService(db, tempDir))
+	router := NewRouter(db, deploy.NewService(db, tempDir, gateway.NewManager()), gateway.NewManager(), tempDir, 3000)
 	request := httptest.NewRequest(http.MethodGet, "/api/apps", nil)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)

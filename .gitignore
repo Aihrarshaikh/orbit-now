@@ -29,3 +29,7 @@ npm-debug.log*
 Thumbs.db
 .idea/
 .vscode/
+
+*.exe~
+server.exe
+

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"deploy-platform/api/internal/docker"
+	"deploy-platform/api/internal/gateway"
 )
 
 const (
@@ -21,10 +22,11 @@ const (
 type Service struct {
 	db      *sql.DB
 	dataDir string
+	gateway *gateway.Manager
 }
 
-func NewService(db *sql.DB, dataDir string) *Service {
-	return &Service{db: db, dataDir: dataDir}
+func NewService(db *sql.DB, dataDir string, gw *gateway.Manager) *Service {
+	return &Service{db: db, dataDir: dataDir, gateway: gw}
 }
 
 func (s *Service) UploadsDir() string { return filepath.Join(s.dataDir, "uploads") }
@@ -51,6 +53,7 @@ func (s *Service) deploy(appID, alias, zipPath string) error {
 	ctx := context.Background()
 
 	s.setStatus(appID, "building")
+	s.gateway.Stop(appID)
 
 	dir := s.appDir(appID)
 	if err := os.RemoveAll(dir); err != nil {
@@ -91,11 +94,83 @@ func (s *Service) deploy(appID, alias, zipPath string) error {
 
 	s.exec(`
 		UPDATE apps
-		SET status = 'running', container_id = ?, internal_port = ?, last_error = '', updated_at = ?
+		SET status = 'running', container_id = ?, internal_port = ?, tunnel_url = '', last_error = '', updated_at = ?
 		WHERE id = ?`,
 		containerID, port, now(), appID,
 	)
+
+	if err := s.openGateway(appID, port); err != nil {
+		// Container is up; surface tunnel failure without failing the whole deploy.
+		log.Printf("gateway for %s failed: %v", alias, err)
+		s.exec(`UPDATE apps SET last_error = ?, updated_at = ? WHERE id = ?`,
+			"Gateway: "+err.Error(), now(), appID)
+	}
 	return nil
+}
+
+func (s *Service) openGateway(appID string, port int) error {
+	if port <= 0 {
+		return fmt.Errorf("no local port allocated")
+	}
+	url, err := s.gateway.Start(appID, port)
+	if err != nil {
+		return err
+	}
+	s.exec(`UPDATE apps SET tunnel_url = ?, updated_at = ? WHERE id = ?`, url, now(), appID)
+	return nil
+}
+
+func (s *Service) CloseGateway(appID string) {
+	s.gateway.Stop(appID)
+	s.exec(`UPDATE apps SET tunnel_url = '', updated_at = ? WHERE id = ?`, now(), appID)
+}
+
+// StartApp starts a stopped container and opens a new Gateway tunnel.
+func (s *Service) StartApp(ctx context.Context, appID, alias string, port int) error {
+	if err := docker.StartContainer(ctx, ContainerName(alias)); err != nil {
+		return err
+	}
+	return s.openGateway(appID, port)
+}
+
+// StopApp stops the container and closes its Gateway tunnel.
+func (s *Service) StopApp(ctx context.Context, appID, alias string) error {
+	s.CloseGateway(appID)
+	return docker.StopContainer(ctx, ContainerName(alias))
+}
+
+// RestartApp restarts the container and opens a fresh Gateway URL.
+func (s *Service) RestartApp(ctx context.Context, appID, alias string, port int) error {
+	s.CloseGateway(appID)
+	if err := docker.RestartContainer(ctx, ContainerName(alias)); err != nil {
+		return err
+	}
+	return s.openGateway(appID, port)
+}
+
+// RestoreGateways re-opens tunnels for apps that are already running.
+func (s *Service) RestoreGateways() {
+	rows, err := s.db.Query(`
+		SELECT id, alias, internal_port FROM apps
+		WHERE status = 'running' AND internal_port > 0`)
+	if err != nil {
+		log.Printf("restore gateways: %v", err)
+		return
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id, alias string
+		var port int
+		if err := rows.Scan(&id, &alias, &port); err != nil {
+			continue
+		}
+		go func(id, alias string, port int) {
+			if err := s.openGateway(id, port); err != nil {
+				log.Printf("restore gateway for %s failed: %v", alias, err)
+			}
+		}(id, alias, port)
+	}
 }
 
 // allocatePort returns a host port that no other app claims and that is
@@ -134,6 +209,7 @@ func (s *Service) allocatePort(appID string) (int, error) {
 }
 
 func (s *Service) Remove(ctx context.Context, appID, alias string) {
+	s.gateway.Stop(appID)
 	_ = docker.RemoveContainer(ctx, ContainerName(alias))
 	_ = docker.RemoveImage(ctx, ImageTag(alias))
 	_ = os.RemoveAll(s.appDir(appID))

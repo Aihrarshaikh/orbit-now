@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Health = { status: "healthy" | "unhealthy"; uptimeSec: number };
+type Health = {
+  status: "healthy" | "unhealthy";
+  uptimeSec: number;
+  adminUrl?: string;
+  controlPort?: number;
+};
 type App = {
   id: string;
   name: string;
@@ -48,10 +53,14 @@ function toAlias(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
 }
 
+function isOnline(status: string) {
+  return status === "running" || status === "healthy";
+}
+
 function pillClass(status: string) {
   if (status === "running" || status === "healthy") return "pill";
   if (status === "queued" || status === "building") return "pill busy";
-  if (status === "failed") return "pill bad";
+  if (status === "failed" || status === "unhealthy") return "pill bad";
   return "pill idle";
 }
 
@@ -70,6 +79,8 @@ export default function Home() {
   const [logsApp, setLogsApp] = useState<App | null>(null);
   const [logs, setLogs] = useState("");
   const [busyId, setBusyId] = useState("");
+
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -128,7 +139,19 @@ export default function Home() {
     }
   };
 
+  const copyAdminUrl = async () => {
+    if (!health?.adminUrl) return;
+    try {
+      await navigator.clipboard.writeText(health.adminUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Copy Mission Control URL:", health.adminUrl);
+    }
+  };
+
   const running = apps.filter((app) => app.status === "running" || app.status === "healthy").length;
+  const unhealthy = apps.filter((app) => app.status === "unhealthy").length;
   const building = apps.filter((app) => app.status === "queued" || app.status === "building").length;
 
   return (
@@ -159,8 +182,8 @@ export default function Home() {
             <li><span className="sys-dot live" />Launchpad</li>
             <li><span className="sys-dot live" />Dockyard</li>
             <li><span className="sys-dot live" />Black Box</li>
-            <li><span className="sys-dot pending" />Gateway</li>
-            <li><span className="sys-dot pending" />Pulse</li>
+            <li><span className="sys-dot live" />Gateway</li>
+            <li><span className="sys-dot live" />Pulse</li>
             <li><span className="sys-dot pending" />Telemetry</li>
           </ul>
         </div>
@@ -191,6 +214,27 @@ export default function Home() {
           </div>
         )}
 
+        {!apiError && health?.adminUrl && (
+          <section className="admin-gateway" aria-label="Admin Gateway">
+            <div>
+              <p className="eyebrow">ADMIN GATEWAY (OPTIONAL)</p>
+              <h2>Temporary Mission Control tunnel</h2>
+              <p className="subtitle">
+                Long-term plan: custom domain on this PC. This Quick Tunnel is only for temporary remote access.
+              </p>
+              <code className="admin-url">{health.adminUrl}</code>
+            </div>
+            <div className="admin-gateway-actions">
+              <button type="button" className="ghost-button" onClick={() => void copyAdminUrl()}>
+                {copied ? "Copied" : "Copy URL"}
+              </button>
+              <a className="deploy-button" href={health.adminUrl} target="_blank" rel="noreferrer">
+                Open public
+              </a>
+            </div>
+          </section>
+        )}
+
         <section className="stats" aria-label="Mission statistics">
           <article>
             <span>Fleet online</span>
@@ -200,7 +244,10 @@ export default function Home() {
           <article>
             <span>Pulse</span>
             <strong className="healthy"><i />{health?.status ?? (apiError ? "offline" : "checking")}</strong>
-            <small>Core uptime {formatUptime(health?.uptimeSec)}</small>
+            <small>
+              Core uptime {formatUptime(health?.uptimeSec)}
+              {unhealthy > 0 ? ` · ${unhealthy} unhealthy` : " · fleet checks on"}
+            </small>
           </article>
           <article>
             <span>Dockyard</span>
@@ -245,28 +292,38 @@ export default function Home() {
                     {app.framework && ` · ${app.framework}`}
                     {app.internalPort > 0 && ` · port ${app.internalPort}`}
                   </p>
+                  {app.tunnelUrl ? (
+                    <p className="gateway-url" title={app.tunnelUrl}>
+                      Gateway · {app.tunnelUrl.replace(/^https?:\/\//, "")}
+                    </p>
+                  ) : isOnline(app.status) ? (
+                    <p className="gateway-pending">Gateway connecting…</p>
+                  ) : null}
                   {app.status === "failed" && app.lastError && (
                     <p className="card-error" title={app.lastError}>{app.lastError}</p>
                   )}
                   <div className="card-actions">
-                    {app.status === "running" && app.internalPort > 0 && (
+                    {isOnline(app.status) && (app.tunnelUrl || app.internalPort > 0) && (
                       <a
                         className="card-button"
                         href={app.tunnelUrl || `http://localhost:${app.internalPort}`}
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Open
+                        {app.tunnelUrl ? "Open public" : "Open local"}
                       </a>
                     )}
                     {app.status === "stopped" && (
                       <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "start")}>Start</button>
                     )}
-                    {app.status === "running" && (
+                    {isOnline(app.status) && (
                       <>
                         <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "restart")}>Restart</button>
                         <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "stop")}>Stop</button>
                       </>
+                    )}
+                    {app.status === "unhealthy" && (
+                      <button className="card-button" disabled={busyId === app.id} onClick={() => action(app, "restart")}>Restart</button>
                     )}
                     <button className="card-button" onClick={() => openLogs(app)}>Black Box</button>
                     <button className="card-button danger" disabled={busyId === app.id} onClick={() => action(app, "delete")}>Delete</button>

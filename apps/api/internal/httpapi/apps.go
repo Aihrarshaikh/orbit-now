@@ -185,17 +185,16 @@ func (h *handler) containerAction(c *gin.Context, action string) {
 		return
 	}
 
-	containerRef := deploy.ContainerName(app.Alias)
 	var actionErr error
 	newStatus := "running"
 	switch action {
 	case "restart":
-		actionErr = docker.RestartContainer(c.Request.Context(), containerRef)
+		actionErr = h.deployer.RestartApp(c.Request.Context(), app.ID, app.Alias, app.InternalPort)
 	case "stop":
-		actionErr = docker.StopContainer(c.Request.Context(), containerRef)
+		actionErr = h.deployer.StopApp(c.Request.Context(), app.ID, app.Alias)
 		newStatus = "stopped"
 	case "start":
-		actionErr = docker.StartContainer(c.Request.Context(), containerRef)
+		actionErr = h.deployer.StartApp(c.Request.Context(), app.ID, app.Alias, app.InternalPort)
 	}
 	if actionErr != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": actionErr.Error()})
@@ -209,8 +208,13 @@ func (h *handler) containerAction(c *gin.Context, action string) {
 		return
 	}
 
-	app.Status = newStatus
-	c.JSON(http.StatusOK, app)
+	updated, err := h.fetchApp(c, app.ID)
+	if err != nil {
+		app.Status = newStatus
+		c.JSON(http.StatusOK, app)
+		return
+	}
+	c.JSON(http.StatusOK, updated)
 }
 
 func (h *handler) deleteApp(c *gin.Context) {
