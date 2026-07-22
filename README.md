@@ -1,6 +1,6 @@
 # Orbit Now
 
-> **Currently in progress** — Launchpad, Dockyard, and app Gateway work. Pulse next. Mission Control will use a **custom domain** on this Windows PC; launched apps stay on Cloudflare Quick Tunnels. See [ROADMAP.md](./ROADMAP.md).
+> **Currently in progress** — Launchpad, Dockyard, Gateway, Pulse, and Telemetry work. Mission Control will use a **custom domain** on this Windows PC; launched apps stay on Cloudflare Quick Tunnels. See [ROADMAP.md](./ROADMAP.md).
 
 Self-hosted deployment platform. A dedicated Windows laptop becomes your own mini Railway / Render / Coolify — zero cloud hosting cost beyond electricity and home internet.
 
@@ -28,7 +28,7 @@ Orbit Now
 ├── Dockyard (Docker)            → isolated containers per app
 ├── Gateway (Tunnel Manager)     → Cloudflare Quick Tunnel for launched apps
 ├── Pulse (Health Monitoring)    → health checks
-├── Telemetry (Metrics)          → CPU / memory / uptime (planned)
+├── Telemetry (Metrics)          → CPU / memory / uptime
 └── Black Box (Logs)             → container log viewer
 ```
 
@@ -81,6 +81,7 @@ Mission Core
 | Dockyard | Docker build/run, restart/stop/start/delete |
 | Gateway | Cloudflare Quick Tunnel **per launched app** |
 | Pulse | Health checks + auto-restart |
+| Telemetry | Live CPU / memory / uptime on Fleet cards |
 | Black Box | View container logs |
 
 Supported stacks: static HTML, Vite, Next.js, Express/Node, Go, Python, or a custom `Dockerfile`.
@@ -93,7 +94,6 @@ Sample payload: `samples/test-site.zip`
 | --- | --- |
 | Ops | Windows boot autostart |
 | Mission Control domain | Custom domain → this PC (no Quick Tunnel dependency) |
-| Telemetry | CPU / memory / uptime on cards |
 
 ---
 

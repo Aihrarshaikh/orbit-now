@@ -39,7 +39,7 @@ Day-to-day: manage from Mac via the domain. Physical Windows access only for pow
 | Gateway (admin Quick Tunnel) | Optional / off by default |
 | Black Box | Working |
 | Pulse | Working |
-| Telemetry | Planned |
+| Telemetry | Working |
 | Custom domain for Mission Control | Planned |
 | Windows boot autostart | Planned |
 
@@ -50,9 +50,9 @@ Day-to-day: manage from Mac via the domain. Physical Windows access only for pow
 1. ~~App Gateway (Cloudflare per deploy)~~
 2. ~~Document hosting plan; Admin Gateway opt-in~~
 3. ~~Pulse — health checks + auto-restart~~
-4. **Boot autostart** — Docker + Core + Mission Control + app tunnels
-5. **Custom domain** — point domain at Mission Control on this PC
-6. **Telemetry** — CPU / memory / uptime on Fleet cards
+4. ~~Telemetry — CPU / memory / uptime on Fleet cards~~
+5. **Boot autostart** — Docker + Core + Mission Control + app tunnels
+6. **Custom domain** — point domain at Mission Control on this PC
 
 ---
 

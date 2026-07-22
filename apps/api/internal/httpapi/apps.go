@@ -54,6 +54,22 @@ func (h *handler) listApps(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list apps"})
 		return
 	}
+
+	if stats, err := docker.CollectTelemetry(c.Request.Context()); err == nil {
+		for i := range apps {
+			name := deploy.ContainerName(apps[i].Alias)
+			if tel, ok := stats[name]; ok {
+				apps[i].Telemetry = &model.Telemetry{
+					CPUPercent:    tel.CPUPercent,
+					MemoryUsedMb:  tel.MemoryUsedMb,
+					MemoryLimitMb: tel.MemoryLimitMb,
+					MemoryPercent: tel.MemoryPercent,
+					UptimeSec:     tel.UptimeSec,
+				}
+			}
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{"apps": apps})
 }
 

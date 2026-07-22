@@ -5,8 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Health = {
   status: "healthy" | "unhealthy";
   uptimeSec: number;
-  adminUrl?: string;
-  controlPort?: number;
 };
 type App = {
   id: string;
@@ -17,6 +15,13 @@ type App = {
   internalPort: number;
   tunnelUrl: string;
   lastError: string;
+  telemetry?: {
+    cpuPercent: number;
+    memoryUsedMb: number;
+    memoryLimitMb: number;
+    memoryPercent: number;
+    uptimeSec: number;
+  };
 };
 
 const navItems = [
@@ -49,6 +54,18 @@ function formatUptime(seconds = 0) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
 }
 
+function formatMem(mb = 0) {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  if (mb >= 1) return `${mb.toFixed(0)} MB`;
+  return `${(mb * 1024).toFixed(0)} KB`;
+}
+
+function formatTelemetry(app: App) {
+  const t = app.telemetry;
+  if (!t) return null;
+  return `CPU ${t.cpuPercent.toFixed(1)}% · RAM ${formatMem(t.memoryUsedMb)} · up ${formatUptime(t.uptimeSec)}`;
+}
+
 function toAlias(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
 }
@@ -79,8 +96,6 @@ export default function Home() {
   const [logsApp, setLogsApp] = useState<App | null>(null);
   const [logs, setLogs] = useState("");
   const [busyId, setBusyId] = useState("");
-
-  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -139,17 +154,6 @@ export default function Home() {
     }
   };
 
-  const copyAdminUrl = async () => {
-    if (!health?.adminUrl) return;
-    try {
-      await navigator.clipboard.writeText(health.adminUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      window.prompt("Copy Mission Control URL:", health.adminUrl);
-    }
-  };
-
   const running = apps.filter((app) => app.status === "running" || app.status === "healthy").length;
   const unhealthy = apps.filter((app) => app.status === "unhealthy").length;
   const building = apps.filter((app) => app.status === "queued" || app.status === "building").length;
@@ -184,7 +188,7 @@ export default function Home() {
             <li><span className="sys-dot live" />Black Box</li>
             <li><span className="sys-dot live" />Gateway</li>
             <li><span className="sys-dot live" />Pulse</li>
-            <li><span className="sys-dot pending" />Telemetry</li>
+            <li><span className="sys-dot live" />Telemetry</li>
           </ul>
         </div>
         <div className="sidebar-status">
@@ -212,27 +216,6 @@ export default function Home() {
           <div className="notice">
             Mission Core is offline. Start it with <code>go run ./cmd/server</code> from <code>apps/api</code>.
           </div>
-        )}
-
-        {!apiError && health?.adminUrl && (
-          <section className="admin-gateway" aria-label="Admin Gateway">
-            <div>
-              <p className="eyebrow">ADMIN GATEWAY (OPTIONAL)</p>
-              <h2>Temporary Mission Control tunnel</h2>
-              <p className="subtitle">
-                Long-term plan: custom domain on this PC. This Quick Tunnel is only for temporary remote access.
-              </p>
-              <code className="admin-url">{health.adminUrl}</code>
-            </div>
-            <div className="admin-gateway-actions">
-              <button type="button" className="ghost-button" onClick={() => void copyAdminUrl()}>
-                {copied ? "Copied" : "Copy URL"}
-              </button>
-              <a className="deploy-button" href={health.adminUrl} target="_blank" rel="noreferrer">
-                Open public
-              </a>
-            </div>
-          </section>
         )}
 
         <section className="stats" aria-label="Mission statistics">
@@ -299,6 +282,9 @@ export default function Home() {
                   ) : isOnline(app.status) ? (
                     <p className="gateway-pending">Gateway connecting…</p>
                   ) : null}
+                  {formatTelemetry(app) && (
+                    <p className="telemetry-line">{formatTelemetry(app)}</p>
+                  )}
                   {app.status === "failed" && app.lastError && (
                     <p className="card-error" title={app.lastError}>{app.lastError}</p>
                   )}
